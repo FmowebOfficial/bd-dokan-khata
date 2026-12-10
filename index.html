@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>দোকান খাতা — অফলাইন POS, স্টক ও বাকির খাতা | Fmoweb</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: "Noto Sans Bengali", "SolaimanLipi", system-ui, sans-serif; background: #f2f5f3; color: #1a1a1a; margin: 0; padding: 0; }
+  header { background: #0b6e4f; color: #fff; padding: 16px; text-align: center; }
+  header h1 { margin: 0; font-size: 24px; }
+  header p { margin: 4px 0 0; font-size: 13px; opacity: .9; }
+  nav { display: flex; gap: 6px; padding: 10px; background: #fff; position: sticky; top: 0; z-index: 10; box-shadow: 0 1px 4px rgba(0,0,0,.08); overflow-x: auto; }
+  nav button { flex: 1; white-space: nowrap; padding: 10px 12px; border: 1px solid #0b6e4f; background: #fff; color: #0b6e4f; border-radius: 8px; font-size: 15px; font-weight: 700; cursor: pointer; }
+  nav button.active { background: #0b6e4f; color: #fff; }
+  main { max-width: 760px; margin: 0 auto; padding: 14px; }
+  section { display: none; }
+  section.active { display: block; }
+  .card { background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 6px rgba(0,0,0,.06); }
+  .card h2 { font-size: 18px; margin: 0 0 12px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat { background: #eef6f0; border-radius: 10px; padding: 12px; text-align: center; }
+  .stat b { display: block; font-size: 22px; color: #0b6e4f; }
+  .stat span { font-size: 13px; color: #555; }
+  .stat.warn b { color: #b3261e; }
+  label { display: block; font-weight: 700; margin: 10px 0 5px; font-size: 14px; }
+  input, select { width: 100%; padding: 10px; font-size: 16px; border: 1px solid #ccc; border-radius: 8px; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  button.btn { width: 100%; margin-top: 14px; padding: 12px; font-size: 16px; font-weight: 700; color: #fff; background: #0b6e4f; border: none; border-radius: 8px; cursor: pointer; }
+  button.btn:hover { background: #096639; }
+  button.btn.secondary { background: #555; }
+  button.btn.danger { background: #b3261e; }
+  button.mini { padding: 6px 10px; font-size: 14px; border-radius: 6px; border: 1px solid #0b6e4f; background: #fff; color: #0b6e4f; cursor: pointer; }
+  button.mini.danger { border-color: #b3261e; color: #b3261e; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { border-bottom: 1px solid #eee; padding: 9px 6px; text-align: left; }
+  th { color: #555; font-size: 13px; }
+  td.num, th.num { text-align: right; }
+  .muted { color: #666; font-size: 13px; line-height: 1.7; }
+  .due { color: #b3261e; font-weight: 700; }
+  .ok { color: #0b6e4f; font-weight: 700; }
+  .item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid #eee; }
+  .item:last-child { border-bottom: none; }
+  .item .nm { font-weight: 700; }
+  .item .sub { font-size: 13px; color: #666; }
+  #invoice-modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 50; overflow: auto; }
+  #invoice-modal .box { background: #fff; max-width: 560px; margin: 30px auto; padding: 20px; border-radius: 10px; }
+  .footer { text-align: center; font-size: 13px; color: #777; padding: 18px; }
+  .footer a { color: #0b6e4f; }
+  @media print {
+    body * { visibility: hidden; }
+    #invoice-print, #invoice-print * { visibility: visible; }
+    #invoice-print { position: absolute; left: 0; top: 0; width: 100%; }
+    #invoice-modal { position: static; display: block !important; background: none; }
+    #invoice-modal .box { box-shadow: none; margin: 0; max-width: 100%; }
+    .no-print { display: none !important; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>📒 দোকান খাতা</h1>
+  <p>এক ফাইলে অফলাইন POS, স্টক, বাকির খাতা ও ইনভয়েস — কোনো সার্ভার নেই, কোনো অ্যাকাউন্ট নেই, আপনার তথ্য আপনার ফোনেই থাকে</p>
+</header>
+<nav>
+  <button data-tab="dash" class="active" onclick="showTab('dash')">ড্যাশবোর্ড</button>
+  <button data-tab="pos" onclick="showTab('pos')">বিক্রি</button>
+  <button data-tab="products" onclick="showTab('products')">পণ্য</button>
+  <button data-tab="khata" onclick="showTab('khata')">খাতা</button>
+  <button data-tab="report" onclick="showTab('report')">রিপোর্ট</button>
+  <button data-tab="backup" onclick="showTab('backup')">সেটিংস</button>
+</nav>
+<main>
+
+<section id="tab-dash" class="active">
+  <div class="card">
+    <h2>আজকের হিসাব — <span id="d-date"></span></h2>
+    <div class="grid">
+      <div class="stat"><b id="d-today-sales">৳০</b><span>আজকের বিক্রি</span></div>
+      <div class="stat"><b id="d-today-profit">৳০</b><span>আজকের লাভ</span></div>
+      <div class="stat warn"><b id="d-total-due">৳০</b><span>মোট বাকি (পাবেন)</span></div>
+      <div class="stat"><b id="d-customers">০</b><span>মোট কাস্টমার</span></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>⚠️ কম স্টক</h2>
+    <div id="d-low-stock"><p class="muted">সব পণ্যের স্টক ঠিক আছে।</p></div>
+  </div>
+  <div class="card">
+    <h2>🕒 সাম্প্রতিক বিক্রি</h2>
+    <div id="d-recent"><p class="muted">এখনো কোনো বিক্রি হয়নি।</p></div>
+  </div>
+</section>
+
+<section id="tab-pos">
+  <div class="card">
+    <h2>🛒 নতুন বিক্রি</h2>
+    <label for="pos-search">পণ্য খুঁজুন</label>
+    <input id="pos-search" type="text" placeholder="পণ্যের নাম লিখুন..." oninput="renderPosResults()">
+    <div id="pos-results" style="margin-top:8px;"></div>
+    <h2 style="margin-top:18px;">কার্ট</h2>
+    <div id="cart-items"><p class="muted">কার্ট খালি — উপরে পণ্য খুঁজে যোগ করুন।</p></div>
+    <div class="row">
+      <div>
+        <label for="pos-discount">ছাড় (৳)</label>
+        <input id="pos-discount" type="number" min="0" value="0" oninput="renderCart()">
+      </div>
+      <div>
+        <label for="pos-pay">পেমেন্ট</label>
+        <select id="pos-pay" onchange="toggleDueCustomer()">
+          <option value="cash">নগদ</option>
+          <option value="bkash">বিকাশ</option>
+          <option value="nagad">নগদ (Nagad)</option>
+          <option value="due">বাকি (খাতায় লিখুন)</option>
+        </select>
+      </div>
+    </div>
+    <div id="pos-customer-wrap" style="display:none;">
+      <label for="pos-customer">কোন কাস্টমারের খাতায়?</label>
+      <select id="pos-customer"></select>
+      <p class="muted">কাস্টমার না থাকলে আগে "খাতা" ট্যাবে গিয়ে কাস্টমার যোগ করুন।</p>
+    </div>
+    <button class="btn" onclick="completeSale()">✅ বিক্রি সম্পন্ন করুন</button>
+  </div>
+</section>
+
+<section id="tab-products">
+  <div class="card">
+    <h2>➕ নতুন পণ্য যোগ করুন</h2>
+    <label for="p-name">পণ্যের নাম</label>
+    <input id="p-name" type="text" placeholder="যেমন: চা পাতা ৫০০ গ্রাম">
+    <div class="row">
+      <div><label for="p-buy">কেনা দাম (৳)</label><input id="p-buy" type="number" min="0" placeholder="ঐচ্ছিক"></div>
+      <div><label for="p-sell">বিক্রি দাম (৳)</label><input id="p-sell" type="number" min="0"></div>
+    </div>
+    <div class="row">
+      <div><label for="p-stock">স্টক (পিস/প্যাকেট)</label><input id="p-stock" type="number" min="0" value="0"></div>
+      <div><label for="p-low">কম স্টক সতর্কতা (এর নিচে নামলে)</label><input id="p-low" type="number" min="0" value="5"></div>
+    </div>
+    <button class="btn" onclick="addProduct()">পণ্য যোগ করুন</button>
+  </div>
+  <div class="card">
+    <h2>📦 পণ্যের তালিকা</h2>
+    <div id="product-list"><p class="muted">এখনো কোনো পণ্য যোগ করা হয়নি।</p></div>
+  </div>
+</section>
+<section id="tab-khata">
+  <div class="card">
+    <h2>➕ নতুন কাস্টমার</h2>
+    <div class="row">
+      <div><label for="c-name">নাম</label><input id="c-name" type="text" placeholder="কাস্টমারের নাম"></div>
+      <div><label for="c-phone">ফোন</label><input id="c-phone" type="text" placeholder="01XXXXXXXXX"></div>
+    </div>
+    <button class="btn" onclick="addCustomer()">কাস্টমার যোগ করুন</button>
+  </div>
+  <div class="card">
+    <h2>📒 কাস্টমারদের খাতা</h2>
+    <div id="customer-list"><p class="muted">এখনো কোনো কাস্টমার নেই।</p></div>
+  </div>
+  <div class="card" id="khata-detail-card" style="display:none;">
+    <h2 id="khata-detail-title">কাস্টমারের হিসাব</h2>
+    <div id="khata-detail"></div>
+    <div class="row">
+      <div><label for="pay-amount">জমা (টাকা পেলেন) ৳</label><input id="pay-amount" type="number" min="0"></div>
+      <div><label for="pay-note">নোট</label><input id="pay-note" type="text" placeholder="যেমন: আংশিক জমা"></div>
+    </div>
+    <button class="btn" onclick="addPayment()">💰 জমা নিন</button>
+  </div>
+</section>
+
+<section id="tab-report">
+  <div class="card">
+    <h2>📊 বিক্রির রিপোর্ট</h2>
+    <label for="r-date">তারিখ বেছে নিন</label>
+    <input id="r-date" type="date" onchange="renderReport()">
+    <div id="report-list" style="margin-top:12px;"></div>
+    <p style="font-size:17px;font-weight:700;margin-top:12px;">মোট: <span id="r-total">৳০</span></p>
+  </div>
+</section>
+
+<section id="tab-backup">
+  <div class="card">
+    <h2>🏪 দোকানের তথ্য</h2>
+    <label for="s-name">দোকানের নাম</label>
+    <input id="s-name" type="text">
+    <div class="row">
+      <div><label for="s-phone">ফোন</label><input id="s-phone" type="text"></div>
+      <div><label for="s-address">ঠিকানা</label><input id="s-address" type="text"></div>
+    </div>
+    <button class="btn" onclick="saveShop()">দোকানের তথ্য সংরক্ষণ করুন</button>
+  </div>
+  <div class="card">
+    <h2>💾 ব্যাকআপ (আপনার তথ্য শুধু এই ব্রাউজারেই থাকে)</h2>
+    <p class="muted">কোনো সার্ভারে কিছু যায় না — সব হিসাব আপনার ফোন/কম্পিউটারের ব্রাউজারেই জমা থাকে। ফোন বদলালে বা ব্রাউজারের ডেটা মুছলে হিসাব হারিয়ে যাবে, তাই মাঝে মাঝে ব্যাকআপ নিন।</p>
+    <button class="btn" onclick="exportData()">⬇️ ব্যাকআপ ডাউনলোড করুন (JSON)</button>
+    <label for="import-file" style="margin-top:14px;">ব্যাকআপ ফাইল থেকে ফিরিয়ে আনুন</label>
+    <input id="import-file" type="file" accept=".json" onchange="importData(event)">
+    <button class="btn danger" style="margin-top:18px;" onclick="resetAll()">🗑️ সব তথ্য মুছে ফেলুন</button>
+  </div>
+</section>
+
+</main>
+
+<div id="invoice-modal">
+  <div class="box">
+    <div id="invoice-print"></div>
+    <div class="no-print" style="display:flex;gap:8px;">
+      <button class="btn" onclick="window.print()">🖨️ প্রিন্ট / PDF করুন</button>
+      <button class="btn secondary" onclick="closeInvoice()">বন্ধ করুন</button>
+    </div>
+  </div>
+</div>
+
+<p class="footer">বানিয়েছে <a href="https://fmoweb.com">Fmoweb</a> — অনলাইন সেলার ও ছোট দোকানের জন্য ফ্রি টুল · <a href="https://www.facebook.com/fmoweb0">Facebook</a></p>
+
+<script>
+var KEY = "bd-dokan-khata-v1";
+var DB = { shop: { name: "আমার দোকান", phone: "", address: "" }, products: [], customers: [], sales: [], payments: [] };
+var cart = [];
+var selectedCustomer = null;
+
+function load() {
+  try { var raw = localStorage.getItem(KEY); if (raw) DB = JSON.parse(raw); } catch (e) {}
+  if (!DB.shop) DB.shop = { name: "আমার দোকান", phone: "", address: "" };
+  if (!DB.products) DB.products = [];
+  if (!DB.customers) DB.customers = [];
+  if (!DB.sales) DB.sales = [];
+  if (!DB.payments) DB.payments = [];
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { alert("ব্রাউজারে সংরক্ষণ করা যায়নি — জায়গা শেষ হতে পারে।"); } }
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function tk(n) { return "৳" + Number(n || 0).toLocaleString("en-IN"); }
+function todayStr(d) { var t = d ? new Date(d) : new Date(); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); }
+function bnDate(iso) { var p = (iso || "").split("-"); return p.length === 3 ? p[2] + "/" + p[1] + "/" + p[0] : iso; }
+function esc(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+
+function showTab(name) {
+  document.querySelectorAll("nav button").forEach(function (b) { b.classList.toggle("active", b.dataset.tab === name); });
+  document.querySelectorAll("main section").forEach(function (s) { s.classList.toggle("active", s.id === "tab-" + name); });
+  if (name === "dash") renderDashboard();
+  if (name === "products") renderProducts();
+  if (name === "khata") renderCustomers();
+  if (name === "report") renderReport();
+  if (name === "pos") { renderPosResults(); renderCart(); fillDueCustomers(); }
+}
+
+/* ---------- Dashboard ---------- */
+function renderDashboard() {
+  var today = todayStr();
+  document.getElementById("d-date").textContent = bnDate(today);
+  var salesToday = DB.sales.filter(function (s) { return todayStr(s.ts) === today; });
+  var total = salesToday.reduce(function (a, s) { return a + s.total; }, 0);
+  var profit = 0;
+  salesToday.forEach(function (s) {
+    s.items.forEach(function (it) {
+      var p = DB.products.find(function (x) { return x.id === it.pid; });
+      var buy = p && p.buy ? p.buy : 0;
+      profit += (it.price - buy) * it.qty;
+    });
+  });
+  document.getElementById("d-today-sales").textContent = tk(total);
+  document.getElementById("d-today-profit").textContent = tk(profit);
+  var due = DB.customers.reduce(function (a, c) { return a + Math.max(0, c.balance || 0); }, 0);
+  document.getElementById("d-total-due").textContent = tk(due);
+  document.getElementById("d-customers").textContent = DB.customers.length;
+  var low = DB.products.filter(function (p) { return p.stock <= (p.low == null ? 5 : p.low); });
+  document.getElementById("d-low-stock").innerHTML = low.length
+    ? low.map(function (p) { return "<div class='item'><div><div class='nm'>" + esc(p.name) + "</div><div class='sub'>স্টক: " + p.stock + " (সতর্কতা: " + (p.low == null ? 5 : p.low) + ")</div></div></div>"; }).join("")
+    : "<p class='muted'>সব পণ্যের স্টক ঠিক আছে।</p>";
+  var recent = DB.sales.slice(-5).reverse();
+  document.getElementById("d-recent").innerHTML = recent.length
+    ? recent.map(function (s) { return "<div class='item'><div><div class='nm'>" + tk(s.total) + " — " + (s.pay === "due" ? "বাকি (" + esc(s.customerName || "") + ")" : s.pay === "bkash" ? "বিকাশ" : s.pay === "nagad" ? "নগদ (Nagad)" : "নগদ") + "</div><div class='sub'>" + s.items.map(function (i) { return esc(i.name) + " × " + i.qty; }).join(", ") + "</div></div><div class='muted'>" + new Date(s.ts).toLocaleTimeString("bn-BD", { hour: "2-digit", minute: "2-digit" }) + "</div></div>"; }).join("")
+    : "<p class='muted'>এখনো কোনো বিক্রি হয়নি।</p>";
+}
+
+/* ---------- POS ---------- */
+function renderPosResults() {
+  var q = (document.getElementById("pos-search").value || "").trim().toLowerCase();
+  var list = DB.products.filter(function (p) { return !q || p.name.toLowerCase().indexOf(q) !== -1; });
+  document.getElementById("pos-results").innerHTML = list.length
+    ? list.map(function (p) {
+        return "<div class='item'><div><div class='nm'>" + esc(p.name) + "</div><div class='sub'>" + tk(p.sell) + " · স্টক: " + p.stock + "</div></div>" +
+          "<button class='mini' " + (p.stock <= 0 ? "disabled" : "") + " onclick=\"addToCart('" + p.id + "')\">+ যোগ করুন</button></div>";
+      }).join("")
+    : "<p class='muted'>এই নামে কোনো পণ্য নেই — " + "পণ্য" + " ট্যাবে গিয়ে যোগ করুন।</p>";
+}
+function addToCart(pid) {
+  var p = DB.products.find(function (x) { return x.id === pid; });
+  if (!p || p.stock <= 0) return;
+  var line = cart.find(function (c) { return c.pid === pid; });
+  if (line) { if (line.qty >= p.stock) { alert("স্টকে এর বেশি নেই।"); return; } line.qty++; }
+  else cart.push({ pid: pid, qty: 1 });
+  renderCart();
+}
+function changeQty(pid, d) {
+  var line = cart.find(function (c) { return c.pid === pid; });
+  if (!line) return;
+  var p = DB.products.find(function (x) { return x.id === pid; });
+  line.qty += d;
+  if (p && line.qty > p.stock) { line.qty = p.stock; alert("স্টকে এর বেশি নেই।"); }
+  if (line.qty <= 0) cart = cart.filter(function (c) { return c.pid !== pid; });
+  renderCart();
+}
+function cartSubtotal() {
+  return cart.reduce(function (a, c) {
+    var p = DB.products.find(function (x) { return x.id === c.pid; });
+    return a + (p ? p.sell * c.qty : 0);
+  }, 0);
+}
+function renderCart() {
+  var box = document.getElementById("cart-items");
+  if (!cart.length) { box.innerHTML = "<p class='muted'>কার্ট খালি — উপরে পণ্য খুঁজে যোগ করুন।</p>"; return; }
+  var disc = parseFloat(document.getElementById("pos-discount").value) || 0;
+  var html = cart.map(function (c) {
+    var p = DB.products.find(function (x) { return x.id === c.pid; });
+    if (!p) return "";
+    return "<div class='item'><div><div class='nm'>" + esc(p.name) + "</div><div class='sub'>" + tk(p.sell) + " × " + c.qty + " = " + tk(p.sell * c.qty) + "</div></div>" +
+      "<div><button class='mini' onclick=\"changeQty('" + p.id + "',-1)\">−</button> <button class='mini' onclick=\"changeQty('" + p.id + "',1)\">+</button></div></div>";
+  }).join("");
+  html += "<p style='font-size:17px;font-weight:700;margin-top:10px;'>মোট: " + tk(Math.max(0, cartSubtotal() - disc)) + "</p>";
+  box.innerHTML = html;
+}
+function toggleDueCustomer() {
+  var pay = document.getElementById("pos-pay").value;
+  document.getElementById("pos-customer-wrap").style.display = pay === "due" ? "block" : "none";
+  if (pay === "due") fillDueCustomers();
+}
+function fillDueCustomers() {
+  var sel = document.getElementById("pos-customer");
+  sel.innerHTML = DB.customers.map(function (c) { return "<option value='" + c.id + "'>" + esc(c.name) + " (" + esc(c.phone || "") + ") — বাকি " + tk(Math.max(0, c.balance || 0)) + "</option>"; }).join("");
+}
+function completeSale() {
+  if (!cart.length) { alert("কার্ট খালি — আগে পণ্য যোগ করুন।"); return; }
+  var disc = parseFloat(document.getElementById("pos-discount").value) || 0;
+  var subtotal = cartSubtotal();
+  var total = Math.max(0, subtotal - disc);
+  var pay = document.getElementById("pos-pay").value;
+  var customerId = null, customerName = "";
+  if (pay === "due") {
+    customerId = document.getElementById("pos-customer").value;
+    if (!customerId) { alert("বাকিতে বিক্রির জন্য কাস্টমার বেছে নিন।"); return; }
+    var cust = DB.customers.find(function (c) { return c.id === customerId; });
+    if (!cust) { alert("কাস্টমার পাওয়া যায়নি।"); return; }
+    customerName = cust.name;
+  }
+  var items = cart.map(function (c) {
+    var p = DB.products.find(function (x) { return x.id === c.pid; });
+    return { pid: c.pid, name: p.name, price: p.sell, qty: c.qty };
+  });
+  cart.forEach(function (c) {
+    var p = DB.products.find(function (x) { return x.id === c.pid; });
+    if (p) p.stock = Math.max(0, p.stock - c.qty);
+  });
+  var sale = { id: uid(), ts: new Date().toISOString(), items: items, subtotal: subtotal, discount: disc, total: total, pay: pay, customerId: customerId, customerName: customerName };
+  DB.sales.push(sale);
+  if (pay === "due" && customerId) {
+    var cust2 = DB.customers.find(function (c) { return c.id === customerId; });
+    if (cust2) cust2.balance = (cust2.balance || 0) + total;
+  }
+  save();
+  cart = [];
+  document.getElementById("pos-discount").value = 0;
+  document.getElementById("pos-search").value = "";
+  renderCart(); renderPosResults();
+  showInvoice(sale);
+}
+
+/* ---------- Products ---------- */
+function addProduct() {
+  var name = document.getElementById("p-name").value.trim();
+  var sell = parseFloat(document.getElementById("p-sell").value);
+  if (!name) { alert("পণ্যের নাম লিখুন।"); return; }
+  if (!sell || sell <= 0) { alert("বিক্রি দাম ঠিক করে লিখুন।"); return; }
+  var buy = parseFloat(document.getElementById("p-buy").value) || 0;
+  var stock = parseInt(document.getElementById("p-stock").value) || 0;
+  var low = parseInt(document.getElementById("p-low").value);
+  if (isNaN(low)) low = 5;
+  DB.products.push({ id: uid(), name: name, buy: buy, sell: sell, stock: stock, low: low });
+  save();
+  document.getElementById("p-name").value = "";
+  document.getElementById("p-buy").value = "";
+  document.getElementById("p-sell").value = "";
+  document.getElementById("p-stock").value = 0;
+  renderProducts();
+}
+function renderProducts() {
+  var box = document.getElementById("product-list");
+  if (!DB.products.length) { box.innerHTML = "<p class='muted'>এখনো কোনো পণ্য যোগ করা হয়নি।</p>"; return; }
+  box.innerHTML = DB.products.map(function (p) {
+    var low = p.stock <= (p.low == null ? 5 : p.low);
+    return "<div class='item'><div><div class='nm'>" + esc(p.name) + (low ? " <span class='due'>· কম স্টক!</span>" : "") + "</div><div class='sub'>বিক্রি " + tk(p.sell) + (p.buy ? " · কেনা " + tk(p.buy) : "") + " · স্টক: " + p.stock + "</div></div>" +
+      "<div><button class='mini' onclick=\"adjustStock('" + p.id + "',1)\">+1</button> <button class='mini' onclick=\"adjustStock('" + p.id + "',-1)\">−1</button> <button class='mini danger' onclick=\"deleteProduct('" + p.id + "')\">মুছুন</button></div></div>";
+  }).join("");
+}
+function adjustStock(pid, d) {
+  var p = DB.products.find(function (x) { return x.id === pid; });
+  if (!p) return;
+  p.stock = Math.max(0, p.stock + d);
+  save(); renderProducts();
+}
+function deleteProduct(pid) {
+  if (!confirm("এই পণ্যটা মুছে ফেলবেন? পুরোনো বিক্রির হিসাবে এর নাম থেকে যাবে।")) return;
+  DB.products = DB.products.filter(function (x) { return x.id !== pid; });
+  save(); renderProducts();
+}
+
+/* ---------- Khata ---------- */
+function addCustomer() {
+  var name = document.getElementById("c-name").value.trim();
+  var phone = document.getElementById("c-phone").value.trim();
+  if (!name) { alert("কাস্টমারের নাম লিখুন।"); return; }
+  DB.customers.push({ id: uid(), name: name, phone: phone, balance: 0 });
+  save();
+  document.getElementById("c-name").value = "";
+  document.getElementById("c-phone").value = "";
+  renderCustomers();
+}
+function renderCustomers() {
+  var box = document.getElementById("customer-list");
+  if (!DB.customers.length) { box.innerHTML = "<p class='muted'>এখনো কোনো কাস্টমার নেই।</p>"; return; }
+  box.innerHTML = DB.customers.map(function (c) {
+    var bal = c.balance || 0;
+    return "<div class='item'><div><div class='nm'>" + esc(c.name) + "</div><div class='sub'>" + esc(c.phone || "") + " · " + (bal > 0 ? "<span class='due'>পাবেন " + tk(bal) + "</span>" : bal < 0 ? "<span class='ok'>অগ্রিম " + tk(-bal) + "</span>" : "হিসাব মিলেছে") + "</div></div>" +
+      "<div><button class='mini' onclick=\"openCustomer('" + c.id + "')\">হিসাব দেখুন</button> <button class='mini danger' onclick=\"deleteCustomer('" + c.id + "')\">মুছুন</button></div></div>";
+  }).join("");
+}
+function openCustomer(cid) {
+  selectedCustomer = cid;
+  var c = DB.customers.find(function (x) { return x.id === cid; });
+  if (!c) return;
+  document.getElementById("khata-detail-card").style.display = "block";
+  document.getElementById("khata-detail-title").textContent = esc(c.name) + " — " + ((c.balance || 0) > 0 ? "পাবেন " + tk(c.balance) : (c.balance || 0) < 0 ? "অগ্রিম " + tk(-(c.balance || 0)) : "হিসাব মিলেছে");
+  var rows = [];
+  DB.sales.filter(function (s) { return s.customerId === cid; }).forEach(function (s) {
+    rows.push({ ts: s.ts, text: "বাকিতে বিক্রি — " + s.items.map(function (i) { return esc(i.name) + " × " + i.qty; }).join(", "), amt: s.total, sign: 1 });
+  });
+  DB.payments.filter(function (p) { return p.customerId === cid; }).forEach(function (p) {
+    rows.push({ ts: p.ts, text: "জমা নিলেন" + (p.note ? " — " + esc(p.note) : ""), amt: p.amount, sign: -1 });
+  });
+  rows.sort(function (a, b) { return new Date(b.ts) - new Date(a.ts); });
+  document.getElementById("khata-detail").innerHTML = rows.length
+    ? "<table><tr><th>তারিখ</th><th>বিবরণ</th><th class='num'>টাকা</th></tr>" + rows.map(function (r) {
+        return "<tr><td>" + bnDate(todayStr(r.ts)) + "</td><td>" + r.text + "</td><td class='num " + (r.sign > 0 ? "due" : "ok") + "'>" + (r.sign > 0 ? "+" : "−") + tk(r.amt) + "</td></tr>";
+      }).join("") + "</table>"
+    : "<p class='muted'>এই কাস্টমারের এখনো কোনো লেনদেন নেই।</p>";
+  document.getElementById("khata-detail-card").scrollIntoView({ behavior: "smooth" });
+}
+function addPayment() {
+  if (!selectedCustomer) { alert("আগে একজন কাস্টমার বেছে নিন।"); return; }
+  var amt = parseFloat(document.getElementById("pay-amount").value);
+  if (!amt || amt <= 0) { alert("জমার টাকার পরিমাণ লিখুন।"); return; }
+  var note = document.getElementById("pay-note").value.trim();
+  var c = DB.customers.find(function (x) { return x.id === selectedCustomer; });
+  if (!c) return;
+  DB.payments.push({ id: uid(), ts: new Date().toISOString(), customerId: c.id, amount: amt, note: note });
+  c.balance = (c.balance || 0) - amt;
+  save();
+  document.getElementById("pay-amount").value = "";
+  document.getElementById("pay-note").value = "";
+  renderCustomers(); openCustomer(c.id);
+}
+function deleteCustomer(cid) {
+  var c = DB.customers.find(function (x) { return x.id === cid; });
+  if (!c) return;
+  if ((c.balance || 0) !== 0) { alert("এই কাস্টমারের হিসাব এখনো মেলেনি (বাকি " + tk(Math.abs(c.balance)) + ") — আগে হিসাব মিলিয়ে নিন।"); return; }
+  if (!confirm("এই কাস্টমারকে মুছে ফেলবেন?")) return;
+  DB.customers = DB.customers.filter(function (x) { return x.id !== cid; });
+  save(); renderCustomers();
+  document.getElementById("khata-detail-card").style.display = "none";
+  selectedCustomer = null;
+}
+
+/* ---------- Report ---------- */
+function renderReport() {
+  var dateInput = document.getElementById("r-date");
+  if (!dateInput.value) dateInput.value = todayStr();
+  var day = dateInput.value;
+  var list = DB.sales.filter(function (s) { return todayStr(s.ts) === day; }).slice().reverse();
+  var total = list.reduce(function (a, s) { return a + s.total; }, 0);
+  document.getElementById("r-total").textContent = tk(total);
+  document.getElementById("report-list").innerHTML = list.length
+    ? "<table><tr><th>সময়</th><th>পণ্য</th><th>পেমেন্ট</th><th class='num'>মোট</th></tr>" + list.map(function (s) {
+        return "<tr><td>" + new Date(s.ts).toLocaleTimeString("bn-BD", { hour: "2-digit", minute: "2-digit" }) + "</td><td>" + s.items.map(function (i) { return esc(i.name) + " × " + i.qty; }).join(", ") + "</td><td>" + (s.pay === "due" ? "বাকি" : s.pay === "bkash" ? "বিকাশ" : s.pay === "nagad" ? "নগদ (Nagad)" : "নগদ") + "</td><td class='num'>" + tk(s.total) + "</td></tr>";
+      }).join("") + "</table>"
+    : "<p class='muted'>এই দিনে কোনো বিক্রি হয়নি।</p>";
+}
+
+/* ---------- Invoice ---------- */
+function showInvoice(sale) {
+  var shop = DB.shop || {};
+  var rows = sale.items.map(function (it) {
+    return "<tr><td>" + esc(it.name) + "</td><td style='text-align:right;'>" + it.qty + "</td><td style='text-align:right;'>" + tk(it.price) + "</td><td style='text-align:right;'>" + tk(it.price * it.qty) + "</td></tr>";
+  }).join("");
+  document.getElementById("invoice-print").innerHTML =
+    "<div style='text-align:center;'><h2 style='margin:0;'>" + esc(shop.name || "আমার দোকান") + "</h2><p style='margin:4px 0;font-size:13px;color:#555;'>" + esc(shop.address || "") + (shop.phone ? " · " + esc(shop.phone) : "") + "</p></div>" +
+    "<hr><p style='font-size:14px;'>তারিখ: " + bnDate(todayStr(sale.ts)) + " " + new Date(sale.ts).toLocaleTimeString("bn-BD", { hour: "2-digit", minute: "2-digit" }) + "<br>পেমেন্ট: " + (sale.pay === "due" ? "বাকি (" + esc(sale.customerName || "") + ")" : sale.pay === "bkash" ? "বিকাশ" : sale.pay === "nagad" ? "নগদ (Nagad)" : "নগদ") + "</p>" +
+    "<table style='width:100%;border-collapse:collapse;'><tr><th style='text-align:left;border-bottom:2px solid #333;padding:6px 0;'>পণ্য</th><th style='text-align:right;border-bottom:2px solid #333;'>পরিমাণ</th><th style='text-align:right;border-bottom:2px solid #333;'>দাম</th><th style='text-align:right;border-bottom:2px solid #333;'>মোট</th></tr>" + rows + "</table>" +
+    "<p style='text-align:right;font-size:15px;'>মোট: " + tk(sale.subtotal) + (sale.discount ? "<br>ছাড়: −" + tk(sale.discount) : "") + "<br><b>সর্বমোট: " + tk(sale.total) + "</b></p>" +
+    "<p style='text-align:center;color:#555;'>ধন্যবাদ — আবার আসবেন!</p>";
+  document.getElementById("invoice-modal").style.display = "block";
+}
+function closeInvoice() { document.getElementById("invoice-modal").style.display = "none"; }
+
+/* ---------- Shop, backup ---------- */
+function saveShop() {
+  DB.shop = {
+    name: document.getElementById("s-name").value.trim() || "আমার দোকান",
+    phone: document.getElementById("s-phone").value.trim(),
+    address: document.getElementById("s-address").value.trim()
+  };
+  save();
+  alert("দোকানের তথ্য সংরক্ষণ হয়েছে।");
+}
+function exportData() {
+  var blob = new Blob([JSON.stringify(DB, null, 2)], { type: "application/json" });
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "dokan-khata-backup-" + todayStr() + ".json";
+  a.click();
+}
+function importData(ev) {
+  var file = ev.target.files[0];
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function () {
+    try {
+      var data = JSON.parse(reader.result);
+      if (!data || typeof data !== "object" || !Array.isArray(data.products)) { alert("এই ফাইলটা দোকান খাতার ব্যাকআপ নয়।"); return; }
+      if (!confirm("বর্তমান সব হিসাব মুছে ব্যাকআপের হিসাব বসানো হবে — নিশ্চিত?")) return;
+      DB = data;
+      save(); init();
+      alert("ব্যাকআপ ফিরিয়ে আনা হয়েছে।");
+    } catch (e) { alert("ফাইলটা পড়া যায়নি।"); }
+  };
+  reader.readAsText(file);
+}
+function resetAll() {
+  if (!confirm("সব পণ্য, কাস্টমার, বিক্রি ও হিসাব একেবারে মুছে যাবে — নিশ্চিত? আগে ব্যাকআপ নিয়ে নিন।")) return;
+  DB = { shop: { name: "আমার দোকান", phone: "", address: "" }, products: [], customers: [], sales: [], payments: [] };
+  cart = [];
+  save(); init();
+}
+
+/* ---------- Init ---------- */
+function init() {
+  load();
+  document.getElementById("s-name").value = (DB.shop && DB.shop.name) || "";
+  document.getElementById("s-phone").value = (DB.shop && DB.shop.phone) || "";
+  document.getElementById("s-address").value = (DB.shop && DB.shop.address) || "";
+  document.getElementById("r-date").value = todayStr();
+  renderDashboard();
+}
+init();
+</script>
+</body>
+</html>

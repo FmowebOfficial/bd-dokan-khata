@@ -74,8 +74,17 @@
     .no-print { display: none !important; }
   }
 </style>
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#0b6e4f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="দোকান খাতা">
+<link rel="apple-touch-icon" href="./icon-192.png">
 </head>
 <body>
+<button id="install-btn" onclick="installApp()" style="display:none;width:100%;max-width:640px;margin:12px auto;padding:12px;font-size:16px;font-weight:700;color:#fff;background:#0b6e4f;border:none;border-radius:8px;cursor:pointer;">📱 ফোনে অ্যাপ হিসেবে ইনস্টল করুন (অফলাইনেও চলবে)</button>
+
 <header>
   <h1>📒 দোকান খাতা</h1>
   <p>এক ফাইলে অফলাইন POS, স্টক, বাকির খাতা ও ইনভয়েস — কোনো সার্ভার নেই, কোনো অ্যাকাউন্ট নেই, আপনার তথ্য আপনার ফোনেই থাকে</p>
@@ -569,6 +578,22 @@ function init() {
   renderDashboard();
 }
 init();
+</script>
+
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () { navigator.serviceWorker.register("./sw.js").catch(function () {}); });
+}
+var deferredInstall = null;
+window.addEventListener("beforeinstallprompt", function (e) {
+  e.preventDefault(); deferredInstall = e;
+  var b = document.getElementById("install-btn"); if (b) b.style.display = "block";
+});
+function installApp() {
+  if (!deferredInstall) return;
+  deferredInstall.prompt();
+  deferredInstall.userChoice.then(function () { deferredInstall = null; var b=document.getElementById("install-btn"); if(b) b.style.display="none"; });
+}
 </script>
 </body>
 </html>

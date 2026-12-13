@@ -1,0 +1,31 @@
+{
+  "name": "দোকান খাতা — অফলাইন POS ও বাকির খাতা",
+  "short_name": "দোকান খাতা",
+  "description": "বিক্রি, স্টক, বাকির খাতা আর ইনভয়েস — সম্পূর্ণ বাংলায়, অফলাইনে।",
+  "lang": "bn",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f2f5f3",
+  "theme_color": "#0b6e4f",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

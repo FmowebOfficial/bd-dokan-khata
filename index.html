@@ -94,6 +94,7 @@
   <button data-tab="pos" onclick="showTab('pos')">বিক্রি</button>
   <button data-tab="products" onclick="showTab('products')">পণ্য</button>
   <button data-tab="khata" onclick="showTab('khata')">খাতা</button>
+  <button data-tab="expense" onclick="showTab('expense')">খরচ</button>
   <button data-tab="report" onclick="showTab('report')">রিপোর্ট</button>
   <button data-tab="backup" onclick="showTab('backup')">সেটিংস</button>
 </nav>
@@ -104,7 +105,9 @@
     <h2>আজকের হিসাব — <span id="d-date"></span></h2>
     <div class="grid">
       <div class="stat"><b id="d-today-sales">৳০</b><span>আজকের বিক্রি</span></div>
-      <div class="stat"><b id="d-today-profit">৳০</b><span>আজকের লাভ</span></div>
+      <div class="stat"><b id="d-today-profit">৳০</b><span>আজকের মোট লাভ</span></div>
+      <div class="stat warn"><b id="d-today-expense">৳০</b><span>আজকের খরচ</span></div>
+      <div class="stat"><b id="d-today-net">৳০</b><span>আজকের নিট লাভ (খরচ বাদে)</span></div>
       <div class="stat warn"><b id="d-total-due">৳০</b><span>মোট বাকি (পাবেন)</span></div>
       <div class="stat"><b id="d-customers">০</b><span>মোট কাস্টমার</span></div>
     </div>
@@ -195,13 +198,29 @@
   </div>
 </section>
 
+<section id="tab-expense">
+  <div class="card">
+    <h2>➕ আজকের খরচ যোগ করুন</h2>
+    <div class="row">
+      <div><label for="e-title">কীসের খরচ</label><input id="e-title" type="text" placeholder="যেমন: দোকান ভাড়া, বিদ্যুৎ বিল, যাতায়াত"></div>
+      <div><label for="e-amount">টাকা (৳)</label><input id="e-amount" type="number" min="0"></div>
+    </div>
+    <button class="btn" onclick="addExpense()">খরচ যোগ করুন</button>
+    <p class="muted">খরচ যোগ করলে ড্যাশবোর্ডে খরচ বাদে আসল নিট লাভ দেখাবে।</p>
+  </div>
+  <div class="card">
+    <h2>🧾 খরচের তালিকা</h2>
+    <div id="expense-list"><p class="muted">এখনো কোনো খরচ যোগ করা হয়নি।</p></div>
+  </div>
+</section>
+
 <section id="tab-report">
   <div class="card">
     <h2>📊 বিক্রির রিপোর্ট</h2>
     <label for="r-date">তারিখ বেছে নিন</label>
     <input id="r-date" type="date" onchange="renderReport()">
     <div id="report-list" style="margin-top:12px;"></div>
-    <p style="font-size:17px;font-weight:700;margin-top:12px;">মোট: <span id="r-total">৳০</span></p>
+    <p style="font-size:17px;font-weight:700;margin-top:12px;">বিক্রি মোট: <span id="r-total">৳০</span><br>খরচ মোট: <span id="r-expense">৳০</span></p>
   </div>
 </section>
 
@@ -242,7 +261,7 @@
 
 <script>
 var KEY = "bd-dokan-khata-v1";
-var DB = { shop: { name: "আমার দোকান", phone: "", address: "" }, products: [], customers: [], sales: [], payments: [] };
+var DB = { shop: { name: "আমার দোকান", phone: "", address: "" }, products: [], customers: [], sales: [], payments: [], expenses: [] };
 var cart = [];
 var selectedCustomer = null;
 
@@ -253,6 +272,7 @@ function load() {
   if (!DB.customers) DB.customers = [];
   if (!DB.sales) DB.sales = [];
   if (!DB.payments) DB.payments = [];
+  if (!DB.expenses) DB.expenses = [];
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(DB)); } catch (e) { alert("ব্রাউজারে সংরক্ষণ করা যায়নি — জায়গা শেষ হতে পারে।"); } }
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
@@ -268,6 +288,7 @@ function showTab(name) {
   if (name === "products") renderProducts();
   if (name === "khata") renderCustomers();
   if (name === "report") renderReport();
+  if (name === "expense") renderExpenses();
   if (name === "pos") { renderPosResults(); renderCart(); fillDueCustomers(); }
 }
 
@@ -287,6 +308,9 @@ function renderDashboard() {
   });
   document.getElementById("d-today-sales").textContent = tk(total);
   document.getElementById("d-today-profit").textContent = tk(profit);
+  var expToday = (DB.expenses || []).filter(function (e) { return todayStr(e.ts) === today; }).reduce(function (a, e) { return a + e.amount; }, 0);
+  document.getElementById("d-today-expense").textContent = tk(expToday);
+  document.getElementById("d-today-net").textContent = tk(profit - expToday);
   var due = DB.customers.reduce(function (a, c) { return a + Math.max(0, c.balance || 0); }, 0);
   document.getElementById("d-total-due").textContent = tk(due);
   document.getElementById("d-customers").textContent = DB.customers.length;
@@ -515,6 +539,31 @@ function deleteCustomer(cid) {
   selectedCustomer = null;
 }
 
+/* ---------- Expenses ---------- */
+function addExpense() {
+  var title = document.getElementById("e-title").value.trim();
+  var amt = parseFloat(document.getElementById("e-amount").value);
+  if (!title) { alert("কীসের খরচ, সেটা লিখুন।"); return; }
+  if (!amt || amt <= 0) { alert("খরচের টাকার পরিমাণ লিখুন।"); return; }
+  if (!DB.expenses) DB.expenses = [];
+  DB.expenses.push({ id: uid(), ts: new Date().toISOString(), title: title, amount: amt });
+  save();
+  document.getElementById("e-title").value = "";
+  document.getElementById("e-amount").value = "";
+  renderExpenses();
+}
+function deleteExpense(id) {
+  if (!confirm("এই খরচটা মুছে ফেলবেন?")) return;
+  DB.expenses = (DB.expenses || []).filter(function (e) { return e.id !== id; });
+  save(); renderExpenses();
+}
+function renderExpenses() {
+  var list = (DB.expenses || []).slice().reverse();
+  document.getElementById("expense-list").innerHTML = list.length
+    ? list.map(function (e) { return "<div class='item'><div><div class='nm'>" + esc(e.title) + "</div><div class='sub'>" + bnDate(todayStr(e.ts)) + "</div></div><div><span class='due'>" + tk(e.amount) + "</span> <button class='mini danger' onclick=\"deleteExpense('" + e.id + "')\">মুছুন</button></div></div>"; }).join("")
+    : "<p class='muted'>এখনো কোনো খরচ যোগ করা হয়নি।</p>";
+}
+
 /* ---------- Report ---------- */
 function renderReport() {
   var dateInput = document.getElementById("r-date");
@@ -523,6 +572,8 @@ function renderReport() {
   var list = DB.sales.filter(function (s) { return todayStr(s.ts) === day; }).slice().reverse();
   var total = list.reduce(function (a, s) { return a + s.total; }, 0);
   document.getElementById("r-total").textContent = tk(total);
+  var expDay = (DB.expenses || []).filter(function (e) { return todayStr(e.ts) === day; }).reduce(function (a, e) { return a + e.amount; }, 0);
+  document.getElementById("r-expense").textContent = tk(expDay);
   document.getElementById("report-list").innerHTML = list.length
     ? "<table><tr><th>সময়</th><th>পণ্য</th><th>পেমেন্ট</th><th class='num'>মোট</th></tr>" + list.map(function (s) {
         return "<tr><td>" + new Date(s.ts).toLocaleTimeString("bn-BD", { hour: "2-digit", minute: "2-digit" }) + "</td><td>" + s.items.map(function (i) { return esc(i.name) + " × " + i.qty; }).join(", ") + "</td><td>" + (s.pay === "due" ? "বাকি" : s.pay === "bkash" ? "বিকাশ" : s.pay === "nagad" ? "নগদ (Nagad)" : "নগদ") + "</td><td class='num'>" + tk(s.total) + "</td></tr>";
@@ -581,7 +632,7 @@ function importData(ev) {
 }
 function resetAll() {
   if (!confirm("সব পণ্য, কাস্টমার, বিক্রি ও হিসাব একেবারে মুছে যাবে — নিশ্চিত? আগে ব্যাকআপ নিয়ে নিন।")) return;
-  DB = { shop: { name: "আমার দোকান", phone: "", address: "" }, products: [], customers: [], sales: [], payments: [] };
+  DB = { shop: { name: "আমার দোকান", phone: "", address: "" }, products: [], customers: [], sales: [], payments: [], expenses: [] };
   cart = [];
   save(); init();
 }
